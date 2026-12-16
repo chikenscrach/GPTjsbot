@@ -7,7 +7,7 @@ const urlSettings = require('../core/url-settings');
 // Discord 單一訊息的附件上限
 const MAX_ATTACH_PER_MSG = 10;
 
-async function convertUrl(url, guildId, userId) {
+async function convertUrl(url, guildId) {
 	let hostname;
 	try {
 		hostname = normalizeHostname(new URL(url).hostname);
@@ -24,7 +24,7 @@ async function convertUrl(url, guildId, userId) {
 
 	try {
 		const result = handler.name === 'twitter'
-			? await handler.resolve(url, urlSettings.getTwitterPreferences(userId))
+			? await handler.resolve(url, urlSettings.getTwitterSettings(guildId))
 			: await handler.resolve(url);
 		if (!result) return handler.matchPreview?.(hostname) ? { type: 'keepPreview' } : null;
 		// 與原網址相同時視為無轉換，避免回覆重複的連結
@@ -62,7 +62,7 @@ module.exports = {
 		if (!urls) return;
 
 		const uniqueUrls = [...new Set(urls)];
-		const results = await Promise.all(uniqueUrls.map(url => convertUrl(url, message.guildId, message.author.id)));
+		const results = await Promise.all(uniqueUrls.map(url => convertUrl(url, message.guildId)));
 		const keepOriginalPreviews = results.some(item => item?.type === 'keepPreview');
 		const items = results.filter(item => item && item.type !== 'keepPreview');
 		if (items.length === 0) return;

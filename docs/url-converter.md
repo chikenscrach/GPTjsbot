@@ -18,18 +18,20 @@ GPTjsbot 可把常見平台網址轉成更適合 Discord 預覽的網址，或�
 
 ### X 貼文翻譯
 
-每位成員都可以用 `/xtranslate` 設定自己分享的貼文預覽。個人設定跨伺服器共用，依貼連結的人決定翻譯語言，同一則預覽對所有讀者顯示相同語言。內附預設使用 `fixvx.com` 並顯示原文。
+X 貼文的翻譯語言與預覽服務由伺服器統一設定：同一個伺服器內不論誰貼連結，都使用同一組設定，成員無法個別調整。內附預設使用 `fixvx.com` 並顯示原文。
+
+`/xtranslate` 只能在伺服器內使用，需要「管理伺服器」權限；`BOT_OWNER_ID` 指定的 Bot 擁有者也可以操作。Discord 預設只對具備該權限的成員顯示這個指令，擁有者若在該伺服器沒有「管理伺服器」權限，需由伺服器管理員在「伺服器設定 → 整合」開放指令。
 
 | 在 Discord 輸入 | 貼出 `https://x.com/alice/status/123` 後的預覽網址 |
 | --- | --- |
 | `/xtranslate set language:zh-TW provider:fixupx.com` | `https://fixupx.com/alice/status/123/tw` |
 | `/xtranslate set language:zh-TW provider:fixvx.com` | `https://fixvx.com/alice/status/123/zh-hant` |
 
-只改語言時可輸入 `/xtranslate set language:ja`。也可以手動輸入預覽服務支援的其他語言代碼，例如 `fr`。`/xtranslate set language:off` 關閉翻譯並保留已選的服務，`/xtranslate status` 查看目前設定，`/xtranslate reset` 恢復 Bot 預設值。
+只改語言時可輸入 `/xtranslate set language:ja`。也可以手動輸入預覽服務支援的其他語言代碼，例如 `fr`。`/xtranslate set language:off` 關閉翻譯並保留已選的服務，`/xtranslate status` 查看此伺服器目前的設定，`/xtranslate reset` 清除伺服器設定並恢復 Bot 預設值。
 
 直接分享 `fixupx.com` 或 `fixvx.com` 貼文時，會沿用該網址的服務。已指定語言的預覽連結保留原樣。伺服器的網址總開關與 `twitter` 平台開關皆適用。
 
-架設者可以在 `settings.json` 的 `urlConversion.handlers` 內設定預設值，例如 `"twitter": { "targetHost": "fixupx.com", "language": "zh-TW" }`。個人指令只覆寫有填寫的欄位。
+架設者可以在 `settings.json` 的 `urlConversion.handlers` 內設定所有伺服器共用的預設值，例如 `"twitter": { "targetHost": "fixupx.com", "language": "zh-TW" }`；私訊與尚未設定的伺服器使用這組預設。`/xtranslate` 只覆寫有填寫的欄位，設定寫入 SQLite，不會修改 JSON 檔案。
 
 ### Threads 互動次數
 

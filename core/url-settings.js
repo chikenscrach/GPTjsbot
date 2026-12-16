@@ -19,25 +19,29 @@ const upsertMaster = db.prepare(`INSERT INTO url_conversion_settings (guild_id, 
 const upsertTarget = db.prepare(`INSERT INTO url_conversion_overrides (guild_id, target, enabled) VALUES (?, ?, ?)
   ON CONFLICT(guild_id, target) DO UPDATE SET enabled = excluded.enabled`);
 const deleteTarget = db.prepare('DELETE FROM url_conversion_overrides WHERE guild_id = ? AND target = ?');
-const selectTwitter = db.prepare('SELECT target_host, language FROM twitter_user_preferences WHERE user_id = ?');
-const upsertTwitter = db.prepare(`INSERT INTO twitter_user_preferences (user_id, target_host, language)
-  VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET
+const selectTwitter = db.prepare('SELECT target_host, language FROM twitter_guild_settings WHERE guild_id = ?');
+const upsertTwitter = db.prepare(`INSERT INTO twitter_guild_settings (guild_id, target_host, language)
+  VALUES (?, ?, ?) ON CONFLICT(guild_id) DO UPDATE SET
     target_host = COALESCE(excluded.target_host, target_host),
     language = COALESCE(excluded.language, language)`);
-const deleteTwitter = db.prepare('DELETE FROM twitter_user_preferences WHERE user_id = ?');
+const deleteTwitter = db.prepare('DELETE FROM twitter_guild_settings WHERE guild_id = ?');
 
-function getTwitterPreferences(userId) {
-  const row = userId ? selectTwitter.get(userId) : undefined;
+// 同一伺服器的所有成員共用一組設定；私訊與未設定的欄位沿用設定檔預設。
+function getTwitterSettings(guildId) {
+  const row = guildId ? selectTwitter.get(guildId) : undefined;
   const defaults = settings.handlers.twitter;
   return { targetHost: row?.target_host ?? defaults.targetHost, language: row?.language ?? defaults.language };
 }
 
-function setTwitterPreferences(userId, targetHost, language) {
-  upsertTwitter.run(userId, targetHost, language);
+// 傳入 null 的欄位保留伺服器原有的設定。
+function setTwitterSettings(guildId, targetHost, language) {
+  requireGuild(guildId);
+  upsertTwitter.run(guildId, targetHost, language);
 }
 
-function resetTwitterPreferences(userId) {
-  deleteTwitter.run(userId);
+function resetTwitterSettings(guildId) {
+  requireGuild(guildId);
+  deleteTwitter.run(guildId);
 }
 
 function requireTarget(id) {
@@ -47,7 +51,7 @@ function requireTarget(id) {
 }
 
 function requireGuild(guildId) {
-  if (typeof guildId !== 'string' || !guildId) throw new Error('網址開關只能在伺服器中設定');
+  if (typeof guildId !== 'string' || !guildId) throw new Error('網址轉換設定只能在伺服器中變更');
 }
 
 function getMaster(guildId) {
@@ -86,5 +90,5 @@ function resetTarget(guildId, id) {
 module.exports = {
   targets: Object.freeze(targets), requireTarget, getMaster, getTarget, setMaster,
   toggleTarget: (guildId, id) => toggleTarget.immediate(guildId, id), resetTarget,
-  getTwitterPreferences, setTwitterPreferences, resetTwitterPreferences,
+  getTwitterSettings, setTwitterSettings, resetTwitterSettings,
 };

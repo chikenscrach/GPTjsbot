@@ -40,8 +40,9 @@ db.exec(`
     PRIMARY KEY (guild_id, target)
   );
 
-  CREATE TABLE IF NOT EXISTS twitter_user_preferences (
-    user_id TEXT PRIMARY KEY,
+  -- X 預覽服務與翻譯語言的伺服器設定；欄位為 NULL 時沿用設定檔的預設值。
+  CREATE TABLE IF NOT EXISTS twitter_guild_settings (
+    guild_id TEXT PRIMARY KEY,
     target_host TEXT,
     language TEXT
   );

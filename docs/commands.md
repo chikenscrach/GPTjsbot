@@ -14,7 +14,6 @@
 | `/ping` | 測試 Discord API 延遲 |
 | `/avatar` | 取得使用者頭像 |
 | `/info` | 查看伺服器或使用者資訊 |
-| `/xtranslate` | 設定、查看或重設個人的 X 貼文翻譯語言與預覽服務。[使用範例](url-converter.md#x-貼文翻譯) |
 | `/help` | 顯示可用指令 |
 
 ## `/quest`
@@ -56,6 +55,10 @@
 ### `/url`
 
 管理每個伺服器的網址轉換總開關與個別規則。詳見 [URL Converter](url-converter.md)。
+
+### `/xtranslate`
+
+設定、查看或重設此伺服器 X 貼文的翻譯語言與預覽服務，全體成員共用同一組設定。需要「管理伺服器」權限，Bot 擁有者亦可使用。[使用範例](url-converter.md#x-貼文翻譯)
 
 ### `/logger`
 

@@ -67,32 +67,40 @@ function interaction({ guildId = `guild-${++serial}`, sub = 'status', target = n
   };
 }
 
-test('X preferences follow the sender, keep the other option on edits, and reset to file defaults', async () => {
+function xtranslateInteraction({ guildId, sub = 'status', options = {}, allowed = true, userId = 'admin' } = {}) {
+  const fixture = interaction({ guildId, sub, allowed });
+  fixture.value.client.commands.set('xtranslate', xtranslate);
+  fixture.value.commandName = 'xtranslate';
+  fixture.value.user = { id: userId };
+  fixture.value.options.getString = name => options[name] ?? null;
+  return fixture;
+}
+
+test('X settings apply to every sender in the guild, keep the other option on edits, and reset to file defaults', async () => {
   const guildId = 'translation-guild';
-  const userId = 'translation-user';
-  async function preference(sub, options = {}) {
-    const fixture = interaction({ guildId, sub, allowed: false });
-    fixture.value.client.commands.set('xtranslate', xtranslate);
-    fixture.value.commandName = 'xtranslate';
-    fixture.value.user = { id: userId };
-    fixture.value.options.getString = name => options[name] ?? null;
+  async function setting(sub, options = {}) {
+    const fixture = xtranslateInteraction({ guildId, sub, options });
     await handleCommandInteraction(fixture.value);
     assert.equal(fixture.replies[0].flags, MessageFlags.Ephemeral);
     return fixture.replies[0].content;
   }
-  async function converted(input, author = userId, guild = guildId) {
+  async function converted(input, guild = guildId, author = 'author') {
     const fixture = source(input, guild, author);
     await event.execute(fixture.message);
     return fixture.sent[0]?.content;
   }
 
   const tweet = 'https://x.com/alice/status/123?s=20';
-  assert.equal(xtranslate.data.toJSON().default_member_permissions, undefined);
-  assert.match(await preference('set', { language: 'zh-TW' }), /\/tw/);
-  assert.equal(await converted(tweet), 'https://fixupx.com/alice/status/123/tw');
-  assert.equal(await converted(tweet, 'another-user'), 'https://fixupx.com/alice/status/123/fr');
-  await preference('set', { provider: 'fixvx.com' });
-  assert.equal(await converted(tweet, userId, 'another-guild'), 'https://fixvx.com/alice/status/123/zh-hant');
+  assert.match(await setting('set', { language: 'zh-TW' }), /\/tw/);
+  for (const author of ['author', 'another-user']) {
+    assert.equal(await converted(tweet, guildId, author), 'https://fixupx.com/alice/status/123/tw');
+  }
+  // 其他伺服器與私訊不受影響，沿用設定檔預設。
+  for (const guild of ['another-guild', null]) {
+    assert.equal(await converted(tweet, guild), 'https://fixupx.com/alice/status/123/fr');
+  }
+  await setting('set', { provider: 'fixvx.com' });
+  assert.equal(await converted(tweet, guildId, 'another-user'), 'https://fixvx.com/alice/status/123/zh-hant');
   assert.equal(await converted('https://WWW.TWITTER.COM/i/web/status/456/?s=1#part'),
     'https://fixvx.com/i/web/status/456/zh-hant#part');
   assert.equal(await converted('https://fixupx.com/alice/status/123/photo/2/?s=20#media'),
@@ -100,24 +108,76 @@ test('X preferences follow the sender, keep the other option on edits, and reset
   assert.equal(await converted('https://fixvx.com/alice/status/123/en'), undefined);
   assert.equal(await converted('https://fixvx.com/alice/status/123/zh-hant'), undefined);
   assert.equal(await converted('https://twitter.com/alice'), 'https://fixvx.com/alice');
-  const mixed = source(`${tweet} https://fixupx.com/bob/status/456/ja`, guildId, userId);
+  const mixed = source(`${tweet} https://fixupx.com/bob/status/456/ja`, guildId);
   await event.execute(mixed.message);
   assert.equal(mixed.sent[0].content, 'https://fixvx.com/alice/status/123/zh-hant');
   assert.deepEqual(mixed.suppressed, []);
 
-  await preference('set', { language: 'en/path', provider: 'fixupx.com' });
-  await preference('set', { language: 'ja', provider: 'other.example' });
-  assert.match(await preference('status'), /fixvx\.com.*\/zh-hant/);
-  await preference('set', { language: 'ES-419' });
+  await setting('set', { language: 'en/path', provider: 'fixupx.com' });
+  await setting('set', { language: 'ja', provider: 'other.example' });
+  assert.match(await setting('status'), /fixvx\.com.*\/zh-hant/);
+  await setting('set', { language: 'ES-419' });
   assert.equal(await converted(tweet), 'https://fixvx.com/alice/status/123/es-419');
-  await preference('set', { language: 'off' });
+  await setting('set', { language: 'off' });
   assert.equal(await converted(tweet), 'https://fixvx.com/alice/status/123');
   assert.equal(await converted('https://fixupx.com/alice/status/123'), undefined);
-  await preference('reset');
+  assert.match(await setting('reset'), /fixupx\.com.*\/fr/);
   assert.equal(await converted(tweet), 'https://fixupx.com/alice/status/123/fr');
+  assert.doesNotMatch(await setting('status'), /已關閉/);
   settings.toggleTarget(guildId, 'twitter');
   assert.equal(await converted(tweet), undefined);
   assert.equal(await converted('https://fixvx.com/alice/status/123'), undefined);
+  assert.match(await setting('status'), /已關閉 X 網址轉換/);
+  settings.toggleTarget(guildId, 'twitter');
+  settings.setMaster(guildId, false);
+  assert.match(await setting('status'), /已關閉 X 網址轉換/);
+});
+
+test('X settings are limited to Manage Server members or the bot owner inside a guild', async t => {
+  const guildId = 'x-permission-guild';
+  const defaults = { targetHost: 'fixupx.com', language: 'fr' };
+  const originalOwner = process.env.BOT_OWNER_ID;
+  t.after(() => {
+    if (originalOwner === undefined) delete process.env.BOT_OWNER_ID;
+    else process.env.BOT_OWNER_ID = originalOwner;
+  });
+  async function run(overrides) {
+    const fixture = xtranslateInteraction({ guildId, sub: 'set', options: { language: 'ja' }, ...overrides });
+    await xtranslate.execute(fixture.value);
+    assert.equal(fixture.replies[0].flags, MessageFlags.Ephemeral);
+    return fixture.replies[0].content;
+  }
+
+  const data = xtranslate.data.toJSON();
+  assert.equal(data.default_member_permissions, String(PermissionFlagsBits.ManageGuild));
+  assert.deepEqual(data.contexts, [0]);
+
+  process.env.BOT_OWNER_ID = 'bot-owner';
+  for (const sub of ['set', 'status', 'reset']) {
+    assert.match(await run({ sub, allowed: false, userId: 'member' }), /管理伺服器/);
+  }
+  assert.deepEqual(settings.getTwitterSettings(guildId), defaults);
+  for (const userId of ['admin', 'bot-owner']) {
+    assert.match(await run({ guildId: null, userId }), /只能在伺服器/);
+  }
+  assert.throws(() => settings.setTwitterSettings(null, null, 'ja'), /伺服器/);
+  assert.throws(() => settings.resetTwitterSettings(null), /伺服器/);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM twitter_guild_settings WHERE guild_id IS NULL OR guild_id = ?')
+    .get(guildId).n, 0);
+
+  assert.match(await run({ allowed: false, userId: 'bot-owner' }), /fixupx\.com.*\/ja/);
+  assert.deepEqual(settings.getTwitterSettings(guildId), { ...defaults, language: 'ja' });
+
+  // 未設定擁有者時不可把缺少使用者 ID 的互動誤判成擁有者。
+  delete process.env.BOT_OWNER_ID;
+  assert.match(await run({ sub: 'reset', allowed: false, userId: 'bot-owner' }), /管理伺服器/);
+  const anonymous = xtranslateInteraction({ guildId, sub: 'reset', allowed: false });
+  delete anonymous.value.user;
+  await xtranslate.execute(anonymous.value);
+  assert.match(anonymous.replies[0].content, /管理伺服器/);
+  assert.equal(settings.getTwitterSettings(guildId).language, 'ja');
+  assert.match(await run({ sub: 'reset', userId: 'admin' }), /已恢復預設/);
+  assert.deepEqual(settings.getTwitterSettings(guildId), defaults);
 });
 
 test('changed and new domains convert without changing handler code, preserving URL structure', async () => {
@@ -281,7 +341,7 @@ test('guild settings survive process restart, target URL changes, and default ch
   settings.toggleTarget(guildId, 'instagram');
   settings.toggleTarget(guildId, 'custom');
   settings.setMaster(guildId, false);
-  settings.setTwitterPreferences('restart-user', null, 'zh-hant');
+  settings.setTwitterSettings(guildId, null, 'zh-hant');
   const changedFile = join(dir, 'changed.json');
   writeFileSync(changedFile, JSON.stringify({ urlConversion: { rules: {
     instagram: { targetHost: 'new-preview.example' },
@@ -294,7 +354,7 @@ test('guild settings survive process restart, target URL changes, and default ch
     const result = {
       master: settings.getMaster(id), instagram: settings.getTarget(id, 'instagram'),
       targetHost: settings.requireTarget('instagram').targetHost,
-      twitter: settings.getTwitterPreferences('restart-user'),
+      twitter: settings.getTwitterSettings(id), newGuildTwitter: settings.getTwitterSettings('new-guild'),
       newGuild: settings.getTarget('new-guild', 'custom'),
       reset: settings.resetTarget(id, 'custom'),
     };
@@ -308,6 +368,7 @@ test('guild settings survive process restart, target URL changes, and default ch
     instagram: { enabled: false, overridden: true },
     targetHost: 'new-preview.example',
     twitter: { targetHost: 'fixvx.com', language: 'zh-hant' },
+    newGuildTwitter: { targetHost: 'fixvx.com', language: 'off' },
     newGuild: { enabled: false, overridden: false },
     reset: { enabled: false, overridden: false },
   });

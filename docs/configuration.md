@@ -8,7 +8,7 @@ GPTjsbot 主要透過 `.env` 與 `settings.json` 設定。敏感資訊放 `.env`
 | --- | :---: | --- | --- |
 | `DISCORD_TOKEN` | 是 | Discord Bot Token | — |
 | `CLIENT_ID` | 是 | Discord Application ID | — |
-| `BOT_OWNER_ID` | 是 | Bot 擁有者 Discord User ID | — |
+| `BOT_OWNER_ID` | 是 | Bot 擁有者 Discord User ID；可代替伺服器管理員使用 `/xtranslate` | — |
 | `BOT_STATUS` | 否 | `online` / `idle` / `dnd` | `online` |
 | `BOT_ACTIVITY_TYPE` | 否 | `Playing` / `Watching` / `Listening` / `Competing` | `Playing` |
 | `BOT_ACTIVITY_NAME` | 否 | Bot 顯示的活動名稱 | `GPTjsbot \| /help` |
